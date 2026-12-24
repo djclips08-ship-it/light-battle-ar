@@ -15,11 +15,14 @@ input{text-align:center;text-transform:uppercase;user-select:text;-webkit-user-s
 #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:14px;font-size:19px;font-weight:700;text-shadow:0 0 6px #000;z-index:2}
 #fire,#reload{position:fixed;bottom:28px;width:96px;height:96px;border-radius:50%;z-index:3}
 #cam{position:fixed;top:52px;right:12px;width:auto;font-size:14px;padding:8px 12px;z-index:3}
+#lock{position:fixed;right:136px;bottom:28px;width:auto;z-index:3}
+@media(orientation:landscape){.screen{justify-content:flex-start;gap:8px;padding:12px}h1{font-size:26px}button,input{padding:9px}#fire,#reload{bottom:20px;width:84px;height:84px}#lock{right:120px;bottom:20px}}
 #fire{right:24px;background:#e22c;border-color:#fff}#reload{left:24px}
 </style></head><body>
 <video id="v" autoplay playsinline muted></video><canvas id="c"></canvas>
 <div id="hud" class="hide"><span id="hp"></span><span id="info"></span><span id="ammo"></span></div>
 <button id="fire" class="hide">FIRE</button><button id="reload" class="hide">RELOAD</button>
+<button id="lock" class="hide">🎯 LOCK</button>
 <button id="cam" class="hide">📷 Camera badlo</button>
 
 <div class="screen" id="menu"><h1>⚡ LIGHT BATTLE AR</h1>
@@ -45,7 +48,9 @@ const probe=document.createElement('canvas');probe.width=probe.height=24;const p
 
 function beep(f,t,type='sawtooth'){if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,actx.currentTime);o.frequency.exponentialRampToValueAtTime(f/4,actx.currentTime+t);g.gain.setValueAtTime(.15,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+t);o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+t);}
 
+function landscape(){const r=document.documentElement;if(!r.requestFullscreen)return;r.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{});}
 async function prepare(){ // user tap se hi permission milti hai
+  landscape();
   actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();
   try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission();}catch(e){}
   if(!v.srcObject)await openCam();
@@ -71,44 +76,55 @@ c.onpointermove=e=>{if(!drag||sensed)return;yaw-=(e.clientX-drag[0])*.15;pitch+=
 
 function start(m){mode=m;running=true;hp=100;enemyHp=100;ammo=12;score=0;wave=1;reloading=false;drones=[];
   ['menu','lanbox'].forEach(i=>$(i).classList.add('hide'));['hud','fire','reload','cam'].forEach(i=>$(i).classList.remove('hide'));
-  if(m==='solo')spawn();else alert(isHost?'Tum RED kapda/kagaz pehno. Dost ke BLUE par nishana lagao.':'Tum BLUE kapda/kagaz pehno. Dost ke RED par nishana lagao.');}
+  if(m==='solo')spawn();else{target=null;$('lock').style.background='';$('lock').classList.remove('hide');say('Dost ki shirt ko beech mein rakho aur 🎯 LOCK dabao',8);}}
 function spawn(){for(let i=0;i<2+wave;i++)drones.push({yaw:yaw+(Math.random()*160-80),pitch:pitch+(Math.random()*30-15),hp:2,t:2.5+Math.random()*4,v:(Math.random()<.5?-1:1)*(6+wave*2)});}
-function end(text){running=false;send=null;$('msg').textContent=text;['hud','fire','reload','cam'].forEach(i=>$(i).classList.add('hide'));$('menu').classList.remove('hide');}
+function end(text){running=false;send=null;$('lock').classList.add('hide');$('msg').textContent=text;['hud','fire','reload','cam'].forEach(i=>$(i).classList.add('hide'));$('menu').classList.remove('hide');}
 
-function seesEnemy(){ // screen ke beech me dushman ka rang?
-  if(!v.videoWidth)return false;const s=Math.min(v.videoWidth,v.videoHeight)*.08;
-  px.drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,24,24);
-  const d=px.getImageData(0,0,24,24).data;let n=0;
-  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];
-    if(isHost?(b>90&&b>r*1.6&&b>g*1.15):(r>100&&r>g*1.8&&r>b*1.6))n++;}
-  return n>80;}
+let target=null,note='',noteT=0;
+function say(t,sec=2){note=t;noteT=sec;}
+function sample(){ // beech ke pixels
+  if(!v.videoWidth)return null;const s=Math.min(v.videoWidth,v.videoHeight)*.1;
+  px.drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,24,24);return px.getImageData(0,0,24,24).data;}
+// roshni badalne par bhi chale: rang ka anupaat + halki brightness
+const feat=(r,g,b)=>{const t=r+g+b+1;return[r/t,g/t,t/765];};
+const near=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<.06&&Math.abs(p[2]-q[2])<.25;
+function lock(){const d=sample();if(!d)return say('Camera chalu nahi hai');let r=0,g=0,b=0,n=d.length/4;
+  for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];}
+  target=feat(r/n,g/n,b/n);$('lock').style.background=`rgb(${r/n|0},${g/n|0},${b/n|0})`;say('Target lock ho gaya. Ab FIRE karo!');beep(1200,.2,'square');}
+function seesEnemy(){const d=sample();if(!d||!target)return false;let n=0;
+  for(let i=0;i<d.length;i+=4)if(near(feat(d[i],d[i+1],d[i+2]),target))n++;
+  return n>100;}
 const pos=d=>{const dy=((d.yaw-yaw+540)%360)-180,k=c.width/60;return[c.width/2+dy*k,c.height/2-(d.pitch-pitch)*k];};
 
 function fire(){if(!running||reloading)return;if(ammo<=0)return reload();ammo--;flash=.12;beep(900,.15);
-  if(mode==='solo'){for(const d of drones){const[a,b]=pos(d);if(Math.hypot(a-c.width/2,b-c.height/2)<c.width*.1){d.hp--;boom(a,b);
+  if(mode==='solo'){for(const d of drones){const[a,b]=pos(d);if(Math.hypot(a-c.width/2,b-c.height/2)<Math.min(c.width,c.height)*.13){d.hp--;boom(a,b);
         if(d.hp<=0){score+=10;beep(200,.3,'square');}break;}}
     drones=drones.filter(d=>d.hp>0);if(!drones.length){wave++;hp=Math.min(100,hp+25);spawn();}}
-  else if(seesEnemy()){enemyHp-=10;boom(c.width/2,c.height/2);send&&send({t:'hit'});if(enemyHp<=0)end('🏆 Tum jeet gaye!');}}
+  else if(!target){ammo++;say('Pehle dushman par nishana rakh kar 🎯 LOCK dabao',3);}
+  else if(seesEnemy()){boom(c.width/2,c.height/2);send&&send({t:'hit'});}else say('Miss!',.6);}
 function reload(){if(reloading)return;reloading=true;beep(300,.4,'triangle');setTimeout(()=>{ammo=12;reloading=false;},1200);}
+$('lock').onclick=lock;
 $('cam').onclick=()=>{facing=facing==='environment'?'user':'environment';openCam();};
 $('fire').onpointerdown=fire;$('reload').onclick=reload;
 function boom(a,b){for(let i=0;i<14;i++)sparks.push({x:a,y:b,vx:Math.random()*8-4,vy:Math.random()*8-4,l:.4});}
 function damage(n){hp-=n;hurt=.3;beep(120,.3);navigator.vibrate&&navigator.vibrate(150);}
-function onData(m){if(m.t==='hit'&&running){damage(10);if(hp<=0){send&&send({t:'dead'});setTimeout(()=>end('💀 Tum haar gaye'),100);}}
+function onData(m){if(m.t==='ok'&&running){enemyHp=m.hp;say('HIT! 💥',.8);}
+  if(m.t==='hit'&&running){damage(10);send&&send({t:'ok',hp:Math.max(0,hp)});if(hp<=0){send&&send({t:'dead'});setTimeout(()=>end('💀 Tum haar gaye'),100);}}
   if(m.t==='dead')end('🏆 Tum jeet gaye!');}
 
 let last=0;function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000);last=t;
   c.width=innerWidth;c.height=innerHeight;if(!running)return;const W=c.width,H=c.height;
   if(mode==='solo'){for(const d of drones){d.yaw+=d.v*dt;d.t-=dt;if(d.t<=0){damage(5);d.t=3+Math.random()*4;}
       const[a,b]=pos(d);x.shadowBlur=25;x.shadowColor='#f36';x.fillStyle=d.hp>1?'#f36':'#fa3';
-      x.beginPath();x.arc(a,b,W*.07,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(a,b,W*.022,0,7);x.fill();}
+      x.beginPath();x.arc(a,b,Math.min(W,H)*.09,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(a,b,Math.min(W,H)*.028,0,7);x.fill();}
     if(drones.length){const[a]=pos(drones[0]);if(a<0||a>W){x.fillStyle='#ff0';x.font='bold 40px sans-serif';x.fillText(a<0?'◀':'▶',a<0?10:W-50,H/2);}}
     if(hp<=0)end('Game over! Score: '+score);}
   x.shadowBlur=10;x.shadowColor='#4ef';x.strokeStyle='#4ef';x.lineWidth=3;
   x.beginPath();x.arc(W/2,H/2,22,0,7);x.moveTo(W/2-36,H/2);x.lineTo(W/2-10,H/2);x.moveTo(W/2+10,H/2);x.lineTo(W/2+36,H/2);x.stroke();
   if(flash>0){flash-=dt;x.lineWidth=6;x.beginPath();x.moveTo(W*.8,H);x.lineTo(W/2,H/2);x.stroke();}
   sparks=sparks.filter(s=>(s.l-=dt)>0);x.fillStyle='#ff5';for(const s of sparks){s.x+=s.vx;s.y+=s.vy;x.fillRect(s.x,s.y,5,5);}
-  x.shadowBlur=0;if(hurt>0){hurt-=dt;x.fillStyle='rgba(255,0,0,.3)';x.fillRect(0,0,W,H);}
+  x.shadowBlur=0;if(noteT>0){noteT-=dt;x.textAlign='center';x.font='bold 20px sans-serif';x.lineWidth=4;x.strokeStyle='#000';x.strokeText(note,W/2,H*.78);x.fillStyle='#fff';x.fillText(note,W/2,H*.78);x.textAlign='start';}
+  if(hurt>0){hurt-=dt;x.fillStyle='rgba(255,0,0,.3)';x.fillRect(0,0,W,H);}
   $('hp').textContent='❤ '+Math.max(0,hp);$('ammo').textContent=reloading?'...':'🔫 '+ammo;
   $('info').textContent=mode==='solo'?`Wave ${wave} · ${score}`:'Dushman ❤ '+Math.max(0,enemyHp);}
 requestAnimationFrame(loop);
