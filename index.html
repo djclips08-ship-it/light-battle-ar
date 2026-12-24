@@ -30,7 +30,7 @@ input{text-align:center;text-transform:uppercase;user-select:text;-webkit-user-s
 <button id="host">Online: Room banao</button>
 <input id="code" maxlength="4" placeholder="ROOM CODE"><button id="join">Online: Join karo</button>
 <button id="lan">Offline 2 player (hotspot)</button>
-<p id="msg"></p></div>
+<p id="msg"></p><a href="privacy.html" style="color:#4ef">Privacy Policy</a></div>
 
 <div class="screen hide" id="lanbox"><h1>Offline Duel</h1>
 <p>Dono phone ek hi hotspot/Wi-Fi par rakho</p>
@@ -42,6 +42,17 @@ input{text-align:center;text-transform:uppercase;user-select:text;-webkit-user-s
 
 <script>
 const $=id=>document.getElementById(id), v=$('v'), c=$('c'), x=c.getContext('2d');
+// ===== ADS: AdSense approval ke baad yahan apni ID daalo, jaise 'ca-pub-1234567890123456' =====
+const ADS_CLIENT='';
+window.adsbygoogle=window.adsbygoogle||[];
+const adBreak=o=>adsbygoogle.push(o);
+if(ADS_CLIENT){const a=document.createElement('script');a.async=true;a.crossOrigin='anonymous';
+  a.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+ADS_CLIENT;
+  if(location.search.includes('adtest'))a.dataset.adbreakTest='on';
+  document.head.appendChild(a);adBreak({preload:'on',sound:'on'});}
+let games=0;
+// sirf match khatam hone par, har doosre game ke baad
+function gameOverAd(){if(ADS_CLIENT&&++games%2===0)adBreak({type:'next',name:'game_over'});}
 let mode=null,hp=100,ammo=12,score=0,enemyHp=100,wave=1,reloading=false,running=false,isHost=true,send=null,flash=0,hurt=0;
 let yaw=0,pitch=0,drag=null,drones=[],sparks=[],actx;
 const probe=document.createElement('canvas');probe.width=probe.height=24;const px=probe.getContext('2d',{willReadFrequently:true});
@@ -78,7 +89,7 @@ function start(m){mode=m;running=true;hp=100;enemyHp=100;ammo=12;score=0;wave=1;
   ['menu','lanbox'].forEach(i=>$(i).classList.add('hide'));['hud','fire','reload','cam'].forEach(i=>$(i).classList.remove('hide'));
   if(m==='solo')spawn();else{target=null;$('lock').style.background='';$('lock').classList.remove('hide');say('Dost ki shirt ko beech mein rakho aur 🎯 LOCK dabao',8);}}
 function spawn(){for(let i=0;i<2+wave;i++)drones.push({yaw:yaw+(Math.random()*160-80),pitch:pitch+(Math.random()*30-15),hp:2,t:2.5+Math.random()*4,v:(Math.random()<.5?-1:1)*(6+wave*2)});}
-function end(text){running=false;send=null;$('lock').classList.add('hide');$('msg').textContent=text;['hud','fire','reload','cam'].forEach(i=>$(i).classList.add('hide'));$('menu').classList.remove('hide');}
+function end(text){if(!running&&!send)return;running=false;send=null;$('lock').classList.add('hide');$('msg').textContent=text;['hud','fire','reload','cam'].forEach(i=>$(i).classList.add('hide'));$('menu').classList.remove('hide');gameOverAd();}
 
 let target=null,note='',noteT=0;
 function say(t,sec=2){note=t;noteT=sec;}
