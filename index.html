@@ -28,7 +28,7 @@ input{text-align:center;text-transform:uppercase;user-select:text;-webkit-user-s
 <button id="host">Online: Room banao</button>
 <input id="code" maxlength="4" placeholder="ROOM CODE"><button id="join">Online: Join karo</button>
 <button id="lan">Offline 2 player (hotspot)</button>
-<p id="msg"></p><a href="privacy.html" style="color:#4ef">Privacy Policy</a></div>
+<p id="off"></p><p id="msg"></p><a href="privacy.html" style="color:#4ef">Privacy Policy</a></div>
 
 <div class="screen hide" id="lanbox"><h1>Offline Duel</h1>
 <p>Dono phone ek hi hotspot/Wi-Fi par rakho</p>
@@ -92,12 +92,25 @@ function end(text){if(!running&&!send)return;running=false;send=null;$('msg').te
 let note='',noteT=0,model=null,loading=null,inSight=false;
 function say(t,sec=2){note=t;noteT=sec;}
 // ===== insaan pehchanne wala AI (COCO-SSD) =====
-const addScript=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>{e.remove();no();};document.head.appendChild(e);});
+const TF='https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
+const COCO='https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js';
+const MODEL='https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/model.json';
+// ===== offline ke liye: AI ki saari files phone me save =====
+async function saveOffline(){const el=$('off');
+  try{const c=await caches.open('lb-ai'),get=async u=>{let r=await c.match(u);if(!r){await c.add(u);r=await c.match(u);}return r;};
+    el.textContent='⏬ Offline files download ho rahi hain, internet chalu rakho...';
+    await get(TF);await get(COCO);
+    const j=await(await get(MODEL)).json();
+    for(const g of j.weightsManifest)for(const p of g.paths)await get(new URL(p,MODEL).href);
+    await navigator.serviceWorker.ready;
+    el.textContent='✅ Offline ready. Ab internet band karke khel sakte ho';}
+  catch(e){el.textContent='⚠ Offline files abhi save nahi hui. Internet on karke page dobara kholo';}}
+const addScript=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.crossOrigin='anonymous';e.src=src;e.onload=ok;e.onerror=()=>{e.remove();no();};document.head.appendChild(e);});
 function loadModel(){if(model)return Promise.resolve();
   return loading=loading||(async()=>{
-    if(!window.tf)await addScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
-    if(!window.cocoSsd)await addScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
-    model=await cocoSsd.load({base:'lite_mobilenet_v2'});})().finally(()=>loading=null);}
+    if(!window.tf)await addScript(TF);
+    if(!window.cocoSsd)await addScript(COCO);
+    model=await cocoSsd.load({base:'lite_mobilenet_v2',modelUrl:MODEL});})().finally(()=>loading=null);}
 async function watch(){ // duel me lagataar dekhta hai ki nishane par koi hai
   if(running&&mode==='duel'&&model&&v.videoWidth){
     try{const found=await model.detect(v,10,.4),cx=v.videoWidth/2,cy=v.videoHeight/2,m=v.videoWidth*.03;
@@ -107,7 +120,7 @@ async function watch(){ // duel me lagataar dekhta hai ki nishane par koi hai
 watch();
 function readyAI(){say('AI load ho raha hai, ruko...',30);
   loadModel().then(()=>say('Taiyar! Saamne wale par nishana lagao aur FIRE karo',4))
-  .catch(()=>{say('AI load nahi hua. Internet on karo, FIRE dabane par dobara koshish hogi',6);});}
+  .catch(()=>{say('AI load nahi hua. Ek baar internet on karke Offline ready hone do, FIRE dabane par dobara koshish hogi',6);});}
 const pos=d=>{const dy=((d.yaw-yaw+540)%360)-180,k=c.width/60;return[c.width/2+dy*k,c.height/2-(d.pitch-pitch)*k];};
 
 function fire(){if(!running||reloading)return;if(ammo<=0)return reload();ammo--;flash=.12;beep(900,.15);
@@ -172,5 +185,5 @@ $('lj').onclick=async()=>{await prepare();isHost=false;newPc();pc.ondatachannel=
   $('go').onclick=async()=>{try{await pc.setRemoteDescription(readCode());await pc.setLocalDescription(await pc.createAnswer());
     $('out').value=await localCode();show('out','copy');$('lmsg').textContent='Ye jawab code host ko bhejo';}catch(e){$('lmsg').textContent='Code galat hai';}};};
 
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(saveOffline).catch(()=>{});}
 </script></body></html>
